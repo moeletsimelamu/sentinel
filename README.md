@@ -17,7 +17,8 @@ Sentinel ingests synthetic financial transactions, scores them with configurable
 | 5 — Synthetic data & feature engineering | ✅ Complete |
 | 6 — ML experimentation & evaluation | ✅ Complete |
 | 7 — Risk scoring & alerts | ✅ Complete |
-| 8–10 | Not started |
+| 8 — Investigations | ✅ Complete |
+| 9–10 | Not started |
 
 ## Design documents
 
@@ -127,6 +128,10 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:8088/api/v1/models/$($rf.i
 ```
 
 From then on every scored transaction gets a combined rules + model score with explanations, and alerts appear in `GET /api/v1/alerts` (open alerts, highest priority first). Analysts work them with `POST /api/v1/alerts/{id}/claim`, `/start`, `/close` (resolution reason + findings) and `/notes`; lead analysts `/assign` and `/reopen`. Each action sends the alert's current `version`; a stale one returns 409.
+
+### Investigations
+
+An analyst reviewing an alert opens a case from it (`POST /api/v1/cases` with the alert ids and versions); the alerts become *escalated* and their transactions are linked. The case is worked with `/start`, `/notes`, `/evidence` (references only), `/transactions`, handed over with `/assign`, sent to a second reviewer with `/escalate` (who can `/return` it), and closed with an outcome via `/close`. After escalation only the reviewer can close (four-eyes). `GET /api/v1/customers/{customer_ref}` shows a customer's activity, alerts and cases; `GET /api/v1/transactions/{id}/links` traces a transaction to its alerts and cases.
 
 ### Backend tests
 

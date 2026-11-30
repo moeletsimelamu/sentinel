@@ -98,11 +98,11 @@ The full field list and validation rules are in [DATA_DICTIONARY.md](DATA_DICTIO
 ### Investigations
 | Table | Key columns | Notes |
 |---|---|---|
-| `cases` | id, reference (`CASE-00042`), title, customer_id, status, priority, assignee_id, opened_by, escalated_to_id, outcome, outcome_summary, opened_at, closed_at, closed_by, version | `CHECK (status <> 'closed' OR outcome IS NOT NULL)`; four-eyes check in service: if escalated, `closed_by <> assignee_id` |
-| `case_transactions` | case_id, transaction_id, added_by, added_at, reason | |
-| `case_notes` | id, case_id, author_id, body, supersedes_note_id, created_at | No update/delete |
-| `case_evidence` | id, case_id, kind (`transaction`/`document_ref`/`external_ref`/`screenshot_ref`), reference, description, added_by, created_at | References only — no file uploads of real documents |
-| `case_events` | id, case_id, actor_id, event_type, payload jsonb, created_at | Append-only |
+| `cases` | id, reference (`CASE-00042`, sequence `case_reference_seq`), title, customer_id, status (`open`/`in_progress`/`pending_review`/`closed`), priority, assignee_id, opened_by_id, escalated_to_id, **review_required**, outcome, outcome_summary, opened_at, closed_at, closed_by_id, updated_at, version | Phase 8. CHECKs: closed ⇔ outcome + summary + closed_at + closed_by present; `pending_review` needs a reviewer; **four-eyes**: `NOT (review_required AND status = 'closed' AND closed_by_id = assignee_id)` — enforced in the service *and* the database. `alerts.case_id` references it |
+| `case_transactions` | case_id, transaction_id, added_by_id, added_at, reason | **Append-only.** Alert transactions are linked automatically when a case is opened |
+| `case_notes` | id, case_id, author_id, body, supersedes_note_id, created_at | **Append-only**; corrections supersede, never edit |
+| `case_evidence` | id, case_id, kind (`transaction`/`document_ref`/`external_ref`/`screenshot_ref`), reference, description, added_by_id, created_at | **Append-only.** References only — no file uploads; card-number-like values rejected; unique per case |
+| `case_events` | id, case_id, actor_id, event_type, from_status, to_status, payload jsonb, created_at | **Append-only** timeline (`opened`, `started`, `assigned`, `escalated`, `returned`, `closed`, `transaction_linked`, `note_added`, `evidence_added`) |
 
 ### Models & monitoring
 | Table | Key columns | Notes |

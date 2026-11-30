@@ -350,3 +350,19 @@ def test_content_hash_is_stable() -> None:
         country=None,
         device_id_hash=None,
     )
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("card 4111 1111 1111 1111 seen at till", True),
+        ("ref 5500-0000-0000-0004", True),
+        ("DMS-2026-0042", False),
+        ("order 1234567812345670", False),  # Luhn-valid but no card prefix
+        ("phone 0821234567", False),
+    ],
+)
+def test_contains_card_number(text: str, found: bool) -> None:
+    from sentinel.modules.ingestion.validation import contains_card_number
+
+    assert contains_card_number(text) is found

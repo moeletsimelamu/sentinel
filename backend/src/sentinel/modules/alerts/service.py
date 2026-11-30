@@ -491,3 +491,91 @@ def linked(db: Session, alert: Alert) -> list[tuple[Any, Any]]:
         .order_by(Transaction.occurred_at, Transaction.id)
     ).all()
     return [(t, a) for t, a in rows]
+
+
+# ---------------------------------------------------------------- escalation
+
+
+def escalate_to_case(
+    db: Session,
+    items: Sequence[tuple[uuid.UUID, int]],
+    *,
+    case_id: uuid.UUID,
+    case_reference: str,
+    by: Principal,
+    ctx: RequestContext,
+) -> list[Alert]:
+    """Move alerts the caller is reviewing to ESCALATED, linked to a new case.
+
+    Called by the cases service inside its transaction (nothing is committed here). Every
+    alert must be in review, assigned to the caller and at the given version.
+    """
+    alerts = []
+    for alert_id, version in sorted(items, key=lambda i: str(i[0])):  # stable lock order
+        alert = _locked(db, alert_id, version)
+        _require_status(alert, "escalate", {AlertStatus.IN_REVIEW})
+        _require_assignee(alert, by, "escalate")
+        from_status = alert.status
+        alert.status = AlertStatus.ESCALATED
+        alert.resolution_reason = ResolutionReason.ESCALATED_TO_CASE.value
+        alert.closed_at = _now()
+        alert.case_id = case_id
+        alert.version += 1
+        payload = {"case_id": str(case_id), "case_reference": case_reference}
+        _event(
+            db,
+            alert,
+            "escalated",
+            actor_id=by.id,
+            from_status=from_status,
+            to_status=AlertStatus.ESCALATED,
+            payload=payload,
+        )
+        audit.record(
+            db,
+            actor=Actor(by.id, by.role.value),
+            ctx=ctx,
+            action="alert.escalated",
+            entity_type="alert",
+            entity_id=alert.id,
+            before={"status": from_status},
+            after={"status": alert.status, **payload},
+        )
+        alerts.append(alert)
+    return alerts
+
+
+def transaction_ids(
+    db: Session, alert_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """Transactions covered by each alert."""
+    out: dict[uuid.UUID, list[uuid.UUID]] = {a: [] for a in alert_ids}
+    rows = db.execute(
+        select(AlertTransaction.alert_id, AlertTransaction.transaction_id).where(
+            AlertTransaction.alert_id.in_(alert_ids)
+        )
+    )
+    for alert_id, txn_id in rows:
+        out[alert_id].append(txn_id)
+    return out
+
+
+def alerts_for_transaction(db: Session, transaction_id: uuid.UUID) -> Sequence[Alert]:
+    return db.scalars(
+        select(Alert)
+        .join(AlertTransaction, AlertTransaction.alert_id == Alert.id)
+        .where(AlertTransaction.transaction_id == transaction_id)
+    ).all()
+
+
+def alerts_for_customer(db: Session, customer_id: uuid.UUID, limit: int = 50) -> Sequence[Alert]:
+    return db.scalars(
+        select(Alert)
+        .where(Alert.customer_id == customer_id)
+        .order_by(Alert.opened_at.desc())
+        .limit(limit)
+    ).all()
+
+
+def alerts_by_ids(db: Session, ids: Sequence[uuid.UUID]) -> Sequence[Alert]:
+    return db.scalars(select(Alert).where(Alert.id.in_(ids)).order_by(Alert.opened_at)).all()

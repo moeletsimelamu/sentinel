@@ -12,9 +12,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from sentinel.core.permissions import Permission, Role
 from sentinel.modules.audit.models import AuditLog
-from tests.conftest import MakeUser, bearer, login
 from tests.integration.test_ingestion import run_worker
 
 pytestmark = pytest.mark.integration
@@ -46,20 +44,6 @@ def travel_pair(prefix: str, cust: str, start: datetime) -> list[dict[str, Any]]
         record(f"{prefix}-H", cust, start, JHB),
         record(f"{prefix}-L", cust, start + timedelta(minutes=30), LON),
     ]
-
-
-@pytest.fixture
-def people(make_user: MakeUser, client: TestClient) -> dict[str, Any]:
-    users = {
-        "analyst": make_user(Role.ANALYST),
-        "other": make_user(Role.ANALYST),
-        "lead": make_user(Role.ANALYST, grants=(Permission.ALERTS_ASSIGN_OTHERS,)),
-        "admin": make_user(Role.ADMIN),
-        "auditor": make_user(Role.AUDITOR),
-    }
-    out: dict[str, Any] = {k: u for k, u in users.items()}
-    out["h"] = {k: bearer(login(client, u.email)) for k, u in users.items()}
-    return out
 
 
 def ingest(

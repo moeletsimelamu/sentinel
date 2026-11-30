@@ -10,6 +10,7 @@ from sentinel.core.db import Base
 from sentinel.modules.alerts import models as _alert_models  # noqa: F401
 from sentinel.modules.audit import models as _audit_models  # noqa: F401 — register tables
 from sentinel.modules.auth import models as _auth_models  # noqa: F401
+from sentinel.modules.cases import models as _case_models  # noqa: F401
 from sentinel.modules.ingestion import models as _ingestion_models  # noqa: F401
 from sentinel.modules.jobs import models as _jobs_models  # noqa: F401
 from sentinel.modules.models import models as _model_registry  # noqa: F401

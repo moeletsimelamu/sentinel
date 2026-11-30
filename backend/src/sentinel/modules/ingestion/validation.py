@@ -181,6 +181,14 @@ def looks_like_card_number(value: str) -> bool:
     return total % 10 == 0
 
 
+_EMBEDDED_DIGITS = re.compile(r"(?<!\d)\d(?:[ \-]?\d){12,18}(?!\d)")
+
+
+def contains_card_number(text: str) -> bool:
+    """True if free text contains a card-like number anywhere (e.g. "card 4111 1111 ...")."""
+    return any(looks_like_card_number(m.group()) for m in _EMBEDDED_DIGITS.finditer(text))
+
+
 def content_hash(
     *,
     customer_ref: str,

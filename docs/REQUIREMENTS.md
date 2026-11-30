@@ -100,6 +100,8 @@ OPEN ──▶ IN_PROGRESS ──▶ PENDING_REVIEW (escalated to second reviewe
 Outcomes (required on close): `no_suspicious_activity`, `suspicious_activity_confirmed`, `inconclusive`, `referred_externally_simulated`.
 Escalation requires a different user to close the case (four-eyes principle).
 
+As implemented (Phase 8): a case is opened (`cases:work`) from one or more alerts the analyst is reviewing, all for one customer; the alerts become ESCALATED and their transactions are linked. Only the assignee starts, escalates or (if never escalated) closes; the case can be handed over by its assignee or a lead analyst. **Escalation** names a different active analyst as second reviewer and sets `review_required` permanently: from then on only the reviewer can close, and the reviewer can instead **return** the case for more work (it must then be escalated again before closing). Closing requires an outcome and a written summary of at least 20 characters. Notes can be added at any time; linked transactions and evidence references only while the case is open.
+
 ### 5.4 No silent overwrites
 - Every state change, assignment and note is an append-only **event** row.
 - Mutable rows (`alerts`, `cases`) carry a `version` column; updates use optimistic concurrency and return **409 Conflict** if the client's version is stale.

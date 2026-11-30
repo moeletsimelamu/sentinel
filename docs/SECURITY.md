@@ -1,6 +1,6 @@
 # Sentinel — Security
 
-> Status: Phase 7 (scoring and alerts). Updated as each phase adds attack surface; finalised in Phase 10.
+> Status: Phase 8 (investigations). Updated as each phase adds attack surface; finalised in Phase 10.
 > Sentinel is an educational simulation using synthetic data. It holds no real customer, card or banking data.
 
 ## Reporting
@@ -88,6 +88,17 @@ This is a portfolio project. Please report security issues privately to the repo
 | No silent overwrites | Every alert mutation checks `version` (409 `stale_version`); illegal transitions return 409 `invalid_transition` | `modules/alerts/service.py` |
 | Tamper-evident history | `alert_events` and `alert_transactions` are append-only (trigger); notes cannot be edited — corrections reference the original note | migration `0005` |
 | Wording | Alerts are "flagged for review"; reasons and model explanations never say "fraud" (tested) | `sentinel/inference/labels.py` |
+
+## Controls implemented (Phase 8 — investigations)
+
+| Area | Control | Where |
+|---|---|---|
+| Four-eyes | Once escalated, a case can only be closed by the named second reviewer — checked in the service and by a database CHECK (`ck_cases_four_eyes`), so even a direct SQL update cannot close it as the assignee (tested) | `modules/cases/service.py`, migration `0006` |
+| Separation of duties | Only analysts (`cases:work`) open and work cases; admins cannot; auditors read everything including notes and timelines but write nothing | permission matrix test |
+| Object-level rules | Only the assignee starts/escalates/closes; only the reviewer returns or closes an escalated case; only participants add transactions or evidence | `modules/cases/service.py` |
+| Tamper-evident records | Notes, evidence references, linked transactions and events are append-only (trigger); corrections supersede | migration `0006` |
+| No document uploads | Evidence is a reference (id, ticket, file location), never a file; card-number-like values in references or descriptions are rejected | `modules/cases/service.py`, `ingestion/validation.contains_card_number` |
+| Language | "Confirmed" appears only as a case outcome recorded by a human (`suspicious_activity_confirmed`), never in alerts or automated output (tested) | `modules/cases/models.py` |
 
 ## Known limitations / planned work
 

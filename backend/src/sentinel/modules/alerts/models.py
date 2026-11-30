@@ -75,7 +75,7 @@ class Alert(Base):
     priority_score: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=AlertStatus.NEW)
     assignee_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
-    case_id: Mapped[uuid.UUID | None] = mapped_column()  # FK added with cases (Phase 8)
+    case_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("cases.id"))
     resolution_reason: Mapped[str | None] = mapped_column(String(40))
     transaction_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     last_activity_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
