@@ -109,7 +109,7 @@ The full field list and validation rules are in [DATA_DICTIONARY.md](DATA_DICTIO
 |---|---|---|
 | `model_versions` | id, name, version (unique), family (`logreg`/`random_forest`/`isolation_forest`/`rules_baseline`), artefact_path (relative to `SENTINEL_MODELS_DIR`), artefact_sha256, feature_schema_hash, feature_set_version, training_dataset_version, selected_by_experiment, manifest jsonb, status (`registered`/`active`/`retired`), registered_at, activated_by_id, activated_at | Phase 6. Partial unique index: one `active`. Rule baseline has no artefact (CHECK). `risk_assessments.model_version_id` now references it |
 | `model_evaluations` | id, model_version_id, dataset_version, split (`validation`/`test`/`holdout`), threshold_kind (`budget`/`f1`), threshold, metrics jsonb (confusion counts, precision, recall, f1, pr_auc, roc_auc, fpr, alerts/FP per 1k, value detection, brier), ci95 jsonb, curves jsonb (PR, ROC, histograms, reliability), created_at | Phase 6. **Append-only.** Per-typology results stay in the experiment report |
-| `drift_snapshots` | id, model_version_id, window_start, window_end, feature_psi jsonb, score_psi, prediction_count, alert_count, created_at | Computed daily/on demand by worker |
+| `drift_snapshots` | id, model_version_id → model_versions, window_start, window_end (data time), feature_psi jsonb (`{feature: {psi, status}}`), score_psi, prediction_count, alert_count, created_at | Phase 9 (migration `0007`). Written by the `compute_drift` worker job on demand; index `(model_version_id, created_at)`. Aggregates only |
 | `synthetic_labels` | transaction_id (PK), is_fraud_injected, typology, scenario_id | **Evaluation only.** No foreign key from scoring tables; not exposed through analyst endpoints |
 
 ### Audit

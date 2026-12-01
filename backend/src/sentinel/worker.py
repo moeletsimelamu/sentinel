@@ -28,6 +28,7 @@ from sentinel.modules.ingestion import service as ingestion
 from sentinel.modules.jobs import kinds
 from sentinel.modules.jobs import service as jobs
 from sentinel.modules.jobs.models import JobStatus
+from sentinel.modules.monitoring import service as monitoring
 
 log = get_logger("sentinel.worker")
 
@@ -48,6 +49,9 @@ def default_handlers(settings: Settings) -> dict[str, JobHandler]:
         kinds.INGEST_CSV: JobHandler(
             handle=lambda db, payload, _job_id: ingestion.process_csv_batch(db, settings, payload),
             on_dead=ingestion.fail_csv_batch,
+        ),
+        kinds.COMPUTE_DRIFT: JobHandler(
+            handle=lambda db, payload, _job_id: monitoring.process_drift_job(db, payload),
         ),
         kinds.SCORE_BATCH: JobHandler(
             handle=lambda db, payload, job_id: alert_jobs.process_score_batch(

@@ -70,6 +70,8 @@ A simpler model wins ties. If no ML model beats the rule baseline by a meaningfu
 
 The dashboard shows drift and performance in separate panels with this distinction stated in the UI.
 
+**As implemented.** A `compute_drift` job takes the latest assessment per transaction in a window of *data time* ending at the newest transaction (default 30 days), rebuilds the model input vectors with the same `to_model_vector` used for scoring, and bins them with the manifest's `drift_reference` edges (right-inclusive bins via `bisect_right`, empty bins floored at 1e-4 before the log). PSI is computed per feature and for the model score; the snapshot is stored with prediction and alert counts. The outcome panel counts reviewed alerts, those closed as explained or legitimate, and case outcomes, with a note that coverage is limited to alerted transactions. No volume-per-day chart is computed from labels; the daily series comes from the reporting overview.
+
 ## 7. Results (Phase 6)
 
 Dataset `full-1.0.0-42` (379,141 transactions, 0.75% injected fraud in 480 episodes; train 201,619 / validation 72,584 / test 66,791 / holdout 38,046 / excluded 101). Full generated report: [reports/experiment-full-1.0.0-42.md](reports/experiment-full-1.0.0-42.md) (JSON with curves alongside). Reproduce with `sentinel-ml experiment --profile full --seed 42`; a test asserts two runs give identical metrics and artefact hashes.

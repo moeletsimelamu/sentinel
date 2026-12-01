@@ -3,6 +3,8 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
+from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from sentinel.core.config import Settings, get_settings
@@ -11,6 +13,8 @@ from sentinel.core.permissions import Permission, Role
 from sentinel.core.rate_limit import limiter, login_limit
 from sentinel.modules.audit.context import RequestContext, get_request_context
 from sentinel.modules.auth.dependencies import RequirePermission, get_current_principal
+from sentinel.modules.auth.models import Role as RoleRow
+from sentinel.modules.auth.models import User
 from sentinel.modules.auth.schemas import (
     ChangePasswordRequest,
     GrantRequest,
@@ -132,6 +136,26 @@ def change_password(
 # --------------------------------------------------------------------- users
 
 _manage = RequirePermission(Permission.USERS_MANAGE)
+_directory = RequirePermission(Permission.ALERTS_READ)
+
+
+class AnalystOut(BaseModel):
+    """Directory entry for assignment and four-eyes review: id and name only."""
+
+    id: uuid.UUID
+    full_name: str
+
+
+@users_router.get("/analysts", response_model=list[AnalystOut], dependencies=[Depends(_directory)])
+def list_analysts(db: Session = Depends(get_db)) -> list[AnalystOut]:
+    """Active analysts, for choosing an assignee or second reviewer."""
+    rows = db.execute(
+        select(User.id, User.full_name)
+        .join(RoleRow, RoleRow.id == User.role_id)
+        .where(RoleRow.name == Role.ANALYST.value, User.is_active.is_(True))
+        .order_by(User.full_name)
+    ).all()
+    return [AnalystOut(id=r.id, full_name=r.full_name) for r in rows]
 
 
 @users_router.get("", response_model=UserPage, dependencies=[Depends(_manage)])

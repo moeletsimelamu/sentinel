@@ -61,5 +61,15 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  web:
+    build:
+      context: ./frontend
+    image: sentinel-web:dev
+    ports:
+      - "127.0.0.1:${SENTINEL_WEB_PORT:-8089}:8080"
+    depends_on:
+      - api
+    restart: unless-stopped
+
 volumes:
   pgdata:

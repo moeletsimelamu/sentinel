@@ -12,6 +12,8 @@ from sentinel.modules.cases.router import router as cases_router
 from sentinel.modules.customers.router import customers_router, links_router
 from sentinel.modules.ingestion.router import imports_router, ingest_router
 from sentinel.modules.models.router import router as models_router
+from sentinel.modules.monitoring.router import router as monitoring_router
+from sentinel.modules.reporting.router import router as reporting_router
 from sentinel.modules.rules.router import rule_sets_router, rules_router
 from sentinel.modules.scoring.router import (
     assessments_router,
@@ -40,3 +42,5 @@ api_router.include_router(alerts_router)
 api_router.include_router(cases_router)
 api_router.include_router(customers_router)
 api_router.include_router(links_router)
+api_router.include_router(monitoring_router)
+api_router.include_router(reporting_router)

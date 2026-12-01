@@ -18,7 +18,8 @@ Sentinel ingests synthetic financial transactions, scores them with configurable
 | 6 — ML experimentation & evaluation | ✅ Complete |
 | 7 — Risk scoring & alerts | ✅ Complete |
 | 8 — Investigations | ✅ Complete |
-| 9–10 | Not started |
+| 9 — Analyst console & monitoring | ✅ Complete |
+| 10 | Not started |
 
 ## Design documents
 
@@ -33,11 +34,11 @@ Sentinel ingests synthetic financial transactions, scores them with configurable
 - [Implementation roadmap](docs/ROADMAP.md)
 - [Security](docs/SECURITY.md)
 
-## Planned stack
+## Stack
 
 FastAPI · SQLAlchemy 2 · Pydantic 2 · Alembic · PostgreSQL · pandas · NumPy · scikit-learn · React · TypeScript · Vite · TanStack Query · Docker Compose · GitHub Actions · pytest · Vitest · Playwright
 
-## Quick start (backend)
+## Quick start
 
 Requires Docker Desktop. Optional: copy `.env.example` to `.env` to override defaults.
 
@@ -49,6 +50,7 @@ docker compose up -d --build
 docker compose exec -e SENTINEL_DEMO_PASSWORD=Sentinel-Demo-2026! api python -m sentinel.cli seed-demo-users
 ```
 
+- Analyst console: http://localhost:8089 (sign in with a demo account)
 - API docs: http://localhost:8088/api/docs · readiness: http://localhost:8088/api/v1/health/ready
 - Postgres is exposed on `127.0.0.1:5438` (ports chosen to avoid the other portfolio stacks).
 - Demo accounts: `admin@`, `analyst@`, `lead.analyst@`, `auditor@sentinel.local` (dev-only password from `.env.example`).
@@ -132,6 +134,39 @@ From then on every scored transaction gets a combined rules + model score with e
 ### Investigations
 
 An analyst reviewing an alert opens a case from it (`POST /api/v1/cases` with the alert ids and versions); the alerts become *escalated* and their transactions are linked. The case is worked with `/start`, `/notes`, `/evidence` (references only), `/transactions`, handed over with `/assign`, sent to a second reviewer with `/escalate` (who can `/return` it), and closed with an outcome via `/close`. After escalation only the reviewer can close (four-eyes). `GET /api/v1/customers/{customer_ref}` shows a customer's activity, alerts and cases; `GET /api/v1/transactions/{id}/links` traces a transaction to its alerts and cases.
+
+### Analyst console
+
+The `web` service serves the React console on `127.0.0.1:8089` and proxies `/api` to the API, so the refresh-token cookie stays first-party. What each role sees follows its permissions; the API enforces them regardless of the UI.
+
+- **Overview**: volumes, open alerts by severity, latest risk categories, top rules, case outcomes.
+- **Alerts**: a split-pane queue ordered by priority (`j` / `k` move through it), with reasons, rule hits, model contributions and the full timeline; claim, review, close, note and open an investigation.
+- **Investigations**: the case workspace with four-eyes review, notes, evidence references and linked transactions.
+- **Transactions**, **Data imports** (CSV upload and the row-issue report), **Models & drift**, **Rules & scoring**, **Users** and **Audit log**.
+
+For development with hot reload (API from compose on port 8088):
+
+```powershell
+cd frontend; npm install; npm run dev
+```
+
+Then open http://localhost:5173.
+
+### Monitoring
+
+`POST /api/v1/monitoring/drift-runs` (or *Compute drift now* on the Models page) queues a job that compares the active model's inputs and scores over a recent window of data time against the training reference, using the population stability index (below 0.10 stable, 0.10 to 0.25 moderate, 0.25 or more significant). Snapshots are stored and listed by `GET /api/v1/monitoring/drift`. `GET /api/v1/monitoring/overview` adds the score distribution and review outcomes, which are reported separately from model metrics because only reviewed alerts have labels.
+
+### Frontend tests
+
+```powershell
+cd frontend; npm run typecheck; npm test
+```
+
+End-to-end smoke tests (one per role) run against the compose stack with demo users seeded:
+
+```powershell
+cd frontend; $env:SENTINEL_DEMO_PASSWORD = "Sentinel-Demo-2026!"; npm run e2e
+```
 
 ### Backend tests
 

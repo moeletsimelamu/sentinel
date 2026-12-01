@@ -100,19 +100,32 @@ This is a portfolio project. Please report security issues privately to the repo
 | No document uploads | Evidence is a reference (id, ticket, file location), never a file; card-number-like values in references or descriptions are rejected | `modules/cases/service.py`, `ingestion/validation.contains_card_number` |
 | Language | "Confirmed" appears only as a case outcome recorded by a human (`suspicious_activity_confirmed`), never in alerts or automated output (tested) | `modules/cases/models.py` |
 
+## Controls implemented (Phase 9 — analyst console and monitoring)
+
+| Area | Control | Where |
+|---|---|---|
+| Token handling | The access token lives only in memory (never `localStorage`/`sessionStorage`); a page reload restores the session through the HttpOnly, `SameSite=Strict` refresh cookie scoped to `/api/v1/auth`. Concurrent 401s share a single refresh, which also avoids the two-tab reuse problem within one tab | `frontend/src/api/client.ts` |
+| First-party only | The console is served by nginx on the same origin as the API proxy; fonts are self-hosted (`@fontsource`), so there are no third-party requests. A strict Content-Security-Policy (`default-src 'self'`, no inline scripts, `frame-ancestors 'none'`) plus `nosniff`, `DENY` framing and `no-referrer` | `frontend/nginx/default.conf` |
+| UI follows permissions, API enforces them | Navigation and actions are hidden by permission for clarity only; every request is still checked server-side (permission matrix test). Vitest and Playwright tests cover what each role sees | `frontend/src/App.tsx`, `e2e/smoke.spec.ts` |
+| Minimal directory | Assigning and four-eyes review need a list of analysts; `GET /users/analysts` returns only id and name of active analysts (no email, role or login data) to anyone with `alerts:read` | `modules/auth/router.py` |
+| Wording | Every score, contribution and alert view states that it indicates unusual activity, not wrongdoing; outcomes only appear on cases recorded by a person | `frontend/src/pages/*` |
+| Monitoring | Drift runs need `detection:run`; reading drift and outcomes needs `models:read`. Snapshots contain aggregate PSI values only, no transaction data | `modules/monitoring` |
+| Containers | The web image runs unprivileged nginx on 8080, published on `127.0.0.1` only | `frontend/Dockerfile`, `docker-compose.yml` |
+
 ## Known limitations / planned work
 
 | Item | Plan |
 |---|---|
 | The application's database user owns the tables, so it could technically drop the audit trigger | Phase 10: separate migration role (DDL) from a runtime role with only `SELECT`/`INSERT` on append-only tables |
 | Rate limiting uses in-memory storage and the direct client IP | Fine for one API process. Behind a proxy, enable trusted proxy headers; for several processes, move limits to shared storage |
-| Concurrent refreshes from two browser tabs can trip reuse detection and log the user out | Acceptable for now; a short grace window for the immediately previous token may be added in Phase 9 |
+| Concurrent refreshes from two browser tabs can trip reuse detection and log the user out | Within one tab the console shares a single in-flight refresh (Phase 9). Across tabs it can still happen; a short grace window for the immediately previous token remains a Phase 10 option |
 | No MFA | Out of scope for the simulation; documented as a production requirement |
 | Demo accounts share one dev-only password from `.env.example` | Seed command refuses to run when `SENTINEL_ENV=production` |
 | `starlette.testclient` warns that `httpx` support is deprecated in favour of `httpx2` | Test-only dependency; revisit when pinning versions in Phase 10 |
 | JSON request bodies (e.g. `POST /transactions`) have no byte limit in the app; only the record count is limited | Phase 10: request-size limit at a reverse proxy or ASGI middleware |
 | Uploaded files sit in Postgres (`import_files`) until the worker processes them | Acceptable at simulation scale; deleted after processing |
 | joblib/pickle artefacts can execute code when loaded | Only artefacts produced by `sentinel-ml`, registered with a verified hash, and re-verified at load time are ever loaded (Phase 7) |
+| The CSP allows inline `style` attributes (`'unsafe-inline'` for styles only) because the chart library sets them | Scripts remain `'self'` only |
 | Card-number detection can reject purely numeric 13–19-digit ids that happen to pass Luhn | Deliberately conservative; documented in DATA_DICTIONARY.md |
 
 ## Data protection

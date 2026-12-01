@@ -143,3 +143,20 @@ def test_unknown_user_404(client: TestClient, auth_headers: AuthHeaders) -> None
     )
     assert resp.status_code == 404
     assert resp.json()["error"]["code"] == "not_found"
+
+
+def test_analyst_directory_lists_only_active_analysts(
+    client: TestClient, make_user: MakeUser
+) -> None:
+    active = make_user(Role.ANALYST)
+    inactive = make_user(Role.ANALYST, is_active=False)
+    admin = make_user(Role.ADMIN)
+    auditor = make_user(Role.AUDITOR)
+    resp = client.get(f"{USERS}/analysts", headers=bearer(login(client, auditor.email)))
+    assert resp.status_code == 200
+    rows = resp.json()
+    ids = {r["id"] for r in rows}
+    assert str(active.id) in ids
+    assert str(inactive.id) not in ids and str(admin.id) not in ids
+    # Directory entries carry no email, role or login data.
+    assert all(set(r) == {"id", "full_name"} for r in rows)
