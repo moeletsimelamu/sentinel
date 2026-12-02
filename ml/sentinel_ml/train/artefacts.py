@@ -24,7 +24,7 @@ import pandas as pd
 import sklearn
 from sentinel.features import FEATURE_SCHEMA_HASH, FEATURE_SET_VERSION, MODEL_FEATURES
 
-from sentinel_ml import GENERATOR_VERSION
+from sentinel_ml import GENERATOR_VERSION, jsonio
 from sentinel_ml.train.candidates import Fitted
 
 MANIFEST_VERSION = 1
@@ -128,7 +128,7 @@ def save_model(
         **(extra or {}),
     }
     (folder / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        jsonio.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     return SavedModel(folder, manifest)
 
@@ -161,7 +161,7 @@ def save_rules_manifest(
         "selected": False,
     }
     (folder / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        jsonio.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     return SavedModel(folder, manifest)
 

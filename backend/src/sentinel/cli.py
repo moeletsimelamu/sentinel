@@ -5,6 +5,12 @@ seed-demo-users
     ``SENTINEL_DEMO_PASSWORD``; the command refuses to run when ``SENTINEL_ENV=production``.
     Idempotent: existing users are left untouched.
 
+ensure-runtime-login
+    Creates (or updates the password of) the database login used by the API and worker, as a
+    member of the least-privilege ``sentinel_app`` role from migration 0008. Reads
+    ``SENTINEL_RUNTIME_DB_USER`` (default ``sentinel_api``) and ``SENTINEL_RUNTIME_DB_PASSWORD``.
+    Must run with the owner connection, after migrations. Idempotent.
+
 register-models
     Registers every ``<family>/<version>/manifest.json`` under ``SENTINEL_MODELS_DIR``.
     Verifies feature schema and artefact SHA-256; never unpickles. Idempotent.
@@ -14,7 +20,11 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
+
+from psycopg import sql
+from sqlalchemy import Connection, create_engine, text
 
 from sentinel.core.config import get_settings
 from sentinel.core.db import get_session_factory
@@ -114,14 +124,62 @@ def register_models() -> int:
     return 1 if failures else 0
 
 
+RUNTIME_ROLE = "sentinel_app"
+_ROLE_NAME = re.compile(r"^[a-z][a-z0-9_]{2,62}$")
+
+
+def ensure_runtime_login(conn: Connection, user: str, password: str) -> bool:
+    """Create or update a login role in ``sentinel_app``. Returns True when it was created."""
+    if not _ROLE_NAME.match(user) or user == RUNTIME_ROLE:
+        raise ValueError("Runtime user must be 3-63 lowercase letters, digits or '_'")
+    if len(password) < 16:
+        raise ValueError("Runtime database password must be at least 16 characters")
+    exists = conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = :u"), {"u": user}).scalar()
+    raw = conn.connection.driver_connection
+    if raw is None:  # pragma: no cover - only without a live connection
+        raise RuntimeError("No database connection")
+    verb = "ALTER" if exists else "CREATE"
+    statement = sql.SQL(
+        "{} ROLE {} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD {}"
+    ).format(sql.SQL(verb), sql.Identifier(user), sql.Literal(password))
+    with raw.cursor() as cur:
+        cur.execute(statement)
+        cur.execute(
+            sql.SQL("GRANT {} TO {}").format(sql.Identifier(RUNTIME_ROLE), sql.Identifier(user))
+        )
+    return not exists
+
+
+def ensure_runtime_login_command() -> int:
+    user = os.environ.get("SENTINEL_RUNTIME_DB_USER", "sentinel_api")
+    password = os.environ.get("SENTINEL_RUNTIME_DB_PASSWORD", "")
+    if not password:
+        print("Set SENTINEL_RUNTIME_DB_PASSWORD.", file=sys.stderr)  # noqa: T201
+        return 1
+    engine = create_engine(get_settings().database_url)
+    try:
+        with engine.begin() as conn:
+            created = ensure_runtime_login(conn, user, password)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)  # noqa: T201
+        return 1
+    finally:
+        engine.dispose()
+    print(f"{'created' if created else 'updated'} runtime login {user}")  # noqa: T201
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sentinel")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("seed-demo-users", help="Create demo admin/analyst/auditor accounts")
     sub.add_parser("register-models", help="Register trained models from SENTINEL_MODELS_DIR")
+    sub.add_parser("ensure-runtime-login", help="Create/update the API's least-privilege DB login")
     args = parser.parse_args(argv)
     if args.command == "seed-demo-users":
         return seed_demo_users()
+    if args.command == "ensure-runtime-login":
+        return ensure_runtime_login_command()
     if args.command == "register-models":
         return register_models()
     return 1  # pragma: no cover

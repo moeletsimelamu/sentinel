@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     # --- ingestion ---------------------------------------------------------
     import_max_bytes: int = Field(default=64 * 1024 * 1024, ge=1024)
     import_max_rows: int = Field(default=250_000, ge=1)
+    # JSON and other non-CSV request bodies; CSV uploads use import_max_bytes instead.
+    request_max_bytes: int = Field(default=4 * 1024 * 1024, ge=1024)
     api_ingest_max_records: int = Field(default=1000, ge=1, le=10_000)
 
     # --- model registry ------------------------------------------------------

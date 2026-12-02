@@ -37,7 +37,6 @@ erDiagram
   model_versions ||--o{ model_evaluations : "evaluated by"
   model_versions ||--o{ drift_snapshots : monitored
 
-  synthetic_labels |o--|| transactions : "ground truth (eval only)"
 ```
 
 ## 2. Tables
@@ -110,7 +109,6 @@ The full field list and validation rules are in [DATA_DICTIONARY.md](DATA_DICTIO
 | `model_versions` | id, name, version (unique), family (`logreg`/`random_forest`/`isolation_forest`/`rules_baseline`), artefact_path (relative to `SENTINEL_MODELS_DIR`), artefact_sha256, feature_schema_hash, feature_set_version, training_dataset_version, selected_by_experiment, manifest jsonb, status (`registered`/`active`/`retired`), registered_at, activated_by_id, activated_at | Phase 6. Partial unique index: one `active`. Rule baseline has no artefact (CHECK). `risk_assessments.model_version_id` now references it |
 | `model_evaluations` | id, model_version_id, dataset_version, split (`validation`/`test`/`holdout`), threshold_kind (`budget`/`f1`), threshold, metrics jsonb (confusion counts, precision, recall, f1, pr_auc, roc_auc, fpr, alerts/FP per 1k, value detection, brier), ci95 jsonb, curves jsonb (PR, ROC, histograms, reliability), created_at | Phase 6. **Append-only.** Per-typology results stay in the experiment report |
 | `drift_snapshots` | id, model_version_id → model_versions, window_start, window_end (data time), feature_psi jsonb (`{feature: {psi, status}}`), score_psi, prediction_count, alert_count, created_at | Phase 9 (migration `0007`). Written by the `compute_drift` worker job on demand; index `(model_version_id, created_at)`. Aggregates only |
-| `synthetic_labels` | transaction_id (PK), is_fraud_injected, typology, scenario_id | **Evaluation only.** No foreign key from scoring tables; not exposed through analyst endpoints |
 
 ### Audit
 | Table | Key columns | Notes |
@@ -134,11 +132,12 @@ The full field list and validation rules are in [DATA_DICTIONARY.md](DATA_DICTIO
 
 ## 4. Integrity mechanisms
 
-1. **Append-only enforcement** — trigger `forbid_modification()` raising an exception on `UPDATE`/`DELETE`/`TRUNCATE` for `audit_log`, `transactions`, `rule_versions`, `rule_sets`, `rule_set_members`, `alert_events`, `case_events`, `case_notes`, `risk_assessments`, `rule_hits`.
+1. **Append-only enforcement** — trigger `forbid_modification()` raising an exception on `UPDATE`/`DELETE`/`TRUNCATE` for `audit_log`, `transactions`, `rule_versions`, `rule_sets`, `rule_set_members`, `risk_assessments`, `rule_hits`, `model_evaluations`, `alert_transactions`, `alert_events`, `case_transactions`, `case_notes`, `case_evidence`, `case_events`. Each table's triggers are named `<table>_append_only` and `<table>_no_truncate`.
+1. **Least-privilege runtime role** (migration `0008`) — the API and worker connect as a login in `sentinel_app`: `SELECT/INSERT/UPDATE/DELETE` on working tables, only `SELECT/INSERT` on the append-only tables above (found by trigger name, so grants cannot drift from triggers), `SELECT` on `alembic_version`, and no DDL or ownership. Default privileges give new tables the working-table grants; a migration that adds an append-only table must add its trigger and re-run `revoke_append_only_writes()` from `0008`. `tests/integration/test_db_roles.py` fails if any table's grants do not match its kind.
 2. **Optimistic concurrency** — `alerts.version`, `cases.version`; `UPDATE … WHERE id = :id AND version = :v` → 0 rows ⇒ HTTP 409.
 3. **Versioned configuration** — rules and scoring config are never updated in place, so any historical assessment can be fully reproduced from the versions it references.
-4. **Label isolation** — `synthetic_labels` is read only by the evaluation/monitoring module; an architecture test asserts no scoring or alert code imports it.
+4. **Label isolation** — the planned `synthetic_labels` table was never created. Ground-truth labels stay in the generated dataset files (`labels.parquet`) used only by `sentinel-ml` for evaluation; the application has no label table, and ingestion ignores label columns (`test_ingestion.py`). In-app performance is measured only from analyst outcomes.
 
 ## 5. Migrations
 
-Alembic, one migration per logical change, autogenerate reviewed by hand. Triggers, partial indexes and check constraints are written explicitly in migrations. `alembic upgrade head` runs on container start in development; production-style deployment runs it as a separate step (documented in DEPLOYMENT.md, Phase 10).
+Alembic, one migration per logical change, autogenerate reviewed by hand. Triggers, partial indexes and check constraints are written explicitly in migrations. In compose, the one-shot `migrate` service runs `alembic upgrade head` as the owner and then `sentinel.cli ensure-runtime-login`; the API and worker start only after it succeeds. See DEPLOYMENT.md.

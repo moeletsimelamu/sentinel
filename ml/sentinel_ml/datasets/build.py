@@ -23,7 +23,7 @@ from typing import Any
 import pandas as pd
 from sentinel.features import FEATURE_SCHEMA_HASH, FEATURE_SET_VERSION
 
-from sentinel_ml import GENERATOR_VERSION
+from sentinel_ml import GENERATOR_VERSION, jsonio
 from sentinel_ml.datasets.features import build_feature_table, fit_reference
 from sentinel_ml.datasets.split import SPLITS, assign_splits
 from sentinel_ml.generate.generator import GeneratedDataset
@@ -235,7 +235,7 @@ def build_dataset(ds: GeneratedDataset, out: Path, *, with_features: bool = True
         train = features[(splits == "train").to_numpy()]
         reference = fit_reference(train)
         (folder / "feature_reference.json").write_text(
-            json.dumps(reference.to_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            jsonio.dumps(reference.to_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
     for name, frame in outputs.items():
         frame.to_parquet(folder / name, index=False)

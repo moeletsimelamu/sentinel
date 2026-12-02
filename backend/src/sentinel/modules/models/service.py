@@ -63,7 +63,14 @@ def read_manifest(settings: Settings, folder: Path) -> dict[str, Any]:
     path = folder / "manifest.json"
     if not path.is_file() or path.stat().st_size > MAX_MANIFEST_BYTES:
         raise RegistrationError("manifest.json missing or too large")
-    manifest: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        # Undefined metrics (NaN, e.g. PR-AUC on a split with no positives) are stored as
+        # null: PostgreSQL jsonb rejects NaN and Infinity.
+        manifest: dict[str, Any] = json.loads(
+            path.read_text(encoding="utf-8"), parse_constant=lambda _: None
+        )
+    except ValueError as exc:
+        raise RegistrationError(f"manifest.json is not valid JSON: {exc}") from None
     family = manifest.get("family")
     if family not in {f.value for f in ModelFamily}:
         raise RegistrationError(f"Unknown model family {family!r}")

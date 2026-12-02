@@ -8,7 +8,7 @@ dependencies = [
     "sentinel",
     "numpy>=2.3,<3",
     "pandas>=2.3,<3",
-    "pyarrow>=21,<23",
+    "pyarrow>=23.0.1,<24",
     "pyyaml>=6.0.2,<7",
     "scikit-learn>=1.9,<1.10",  # must match the backend (pickle compatibility)
     "joblib>=1.5,<2",

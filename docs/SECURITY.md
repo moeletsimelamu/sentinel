@@ -1,6 +1,6 @@
 # Sentinel — Security
 
-> Status: Phase 8 (investigations). Updated as each phase adds attack surface; finalised in Phase 10.
+> Status: final (Phase 10). Each phase added its controls below; Phase 10 closed the planned hardening items and reviewed the whole surface.
 > Sentinel is an educational simulation using synthetic data. It holds no real customer, card or banking data.
 
 ## Reporting
@@ -112,17 +112,39 @@ This is a portfolio project. Please report security issues privately to the repo
 | Monitoring | Drift runs need `detection:run`; reading drift and outcomes needs `models:read`. Snapshots contain aggregate PSI values only, no transaction data | `modules/monitoring` |
 | Containers | The web image runs unprivileged nginx on 8080, published on `127.0.0.1` only | `frontend/Dockerfile`, `docker-compose.yml` |
 
-## Known limitations / planned work
+## Controls implemented (Phase 10 — hardening)
+
+| Area | Control | Where |
+|---|---|---|
+| Least-privilege database access | Migrations run as the table owner. The API and worker connect as `sentinel_api`, a login in the `sentinel_app` role, which has `SELECT/INSERT/UPDATE/DELETE` on working tables, only `SELECT/INSERT` on the 14 append-only tables, `SELECT` on `alembic_version`, and no DDL. Not owning the tables, it cannot drop the append-only triggers. A test checks every table's grants and that `UPDATE`, `DELETE`, `TRUNCATE`, `DROP TRIGGER` and `ALTER TABLE` fail for the runtime role | migration `0008`, `cli.py ensure-runtime-login`, `tests/integration/test_db_roles.py` |
+| Request size | Non-CSV request bodies are capped at 4 MiB (`SENTINEL_REQUEST_MAX_BYTES`), checked from `Content-Length` and by counting streamed bytes, answered with a 413 in the standard error envelope. CSV uploads keep their own streamed 64 MiB limit | `core/middleware.py` |
+| Rate limits verified | Tests now cover the refresh limit (10/min), REST ingestion and CSV upload limits (30/min) and the 429 envelope, alongside the existing login test | `tests/integration/test_rate_limits.py` |
+| Dependency audit | `pip-audit` (backend, ML) and `npm audit` run in CI. Phase 10 findings: `pyarrow` 22.0.0 (PYSEC-2026-113, Arrow C++ IPC reader; not reachable from the Python bindings) upgraded to 23.0.1; Vitest 3 and its worker pool (dev-only; GHSA-5gmw-xhrv-c9v3, GHSA-85c8-ppgw-ccpr, GHSA-82fw-gwwq-j7x9) upgraded to Vitest 5. Production npm dependencies had none | `.github/workflows/ci.yml` |
+| Test client | `httpx` replaced by `httpx2`, which the Starlette test client now expects (removes the deprecation warning) | `backend/pyproject.toml` |
+| CI secrets | The end-to-end job generates throwaway demo and database passwords per run; no credentials are stored in the repository or in CI settings | `.github/workflows/ci.yml` |
+
+### Security review (Phase 10)
+
+A pass over each entry point against the controls above:
+
+- **Authentication and sessions**: unchanged since Phase 2 apart from the console sharing one in-flight refresh. No token is kept in browser storage; the refresh cookie is `HttpOnly`, `SameSite=Strict` and path-scoped.
+- **Authorisation**: every route has exactly one permission and the role matrix is tested; route discovery fails the build if a route is unclassified. The only Phase 9 addition, `GET /users/analysts`, returns ids and names only.
+- **Input handling**: CSV and JSON ingestion validate per row, reject card-like values and personal names, and are size- and rate-limited. Free-text fields (notes, evidence) are length-limited and checked for card numbers. All SQL goes through SQLAlchemy parameters; the dynamic DDL in `ensure-runtime-login` uses `psycopg.sql` identifiers and literals with a validated role name.
+- **Output**: the console renders all API text through React (no `dangerouslySetInnerHTML`); the CSP blocks inline and third-party scripts.
+- **Data at rest**: device ids and IPs are keyed hashes, passwords Argon2id, refresh tokens SHA-256; model artefacts are hash-verified before loading.
+- **Supply chain**: lock files for Python (uv) and npm; CI audits both; container base images are official slim/alpine images.
+
+## Known limitations
 
 | Item | Plan |
 |---|---|
-| The application's database user owns the tables, so it could technically drop the audit trigger | Phase 10: separate migration role (DDL) from a runtime role with only `SELECT`/`INSERT` on append-only tables |
+| The migration (owner) account can still alter or drop anything, including the append-only triggers | Inherent to schema ownership. Only the one-shot migrate step has its password; in production a DBA would own provisioning |
+| `ensure-runtime-login` needs an owner with `CREATEROLE` (the compose Postgres superuser) | In a managed database, create the login once by hand as described in DEPLOYMENT.md and skip the command |
 | Rate limiting uses in-memory storage and the direct client IP | Fine for one API process. Behind a proxy, enable trusted proxy headers; for several processes, move limits to shared storage |
-| Concurrent refreshes from two browser tabs can trip reuse detection and log the user out | Within one tab the console shares a single in-flight refresh (Phase 9). Across tabs it can still happen; a short grace window for the immediately previous token remains a Phase 10 option |
+| Concurrent refreshes from two browser tabs can trip reuse detection and log the user out | Within one tab the console shares a single in-flight refresh (Phase 9). Across tabs it can still happen. Accepted: a grace window for the previous token would weaken replay detection, and the cost is one extra sign-in |
 | No MFA | Out of scope for the simulation; documented as a production requirement |
 | Demo accounts share one dev-only password from `.env.example` | Seed command refuses to run when `SENTINEL_ENV=production` |
-| `starlette.testclient` warns that `httpx` support is deprecated in favour of `httpx2` | Test-only dependency; revisit when pinning versions in Phase 10 |
-| JSON request bodies (e.g. `POST /transactions`) have no byte limit in the app; only the record count is limited | Phase 10: request-size limit at a reverse proxy or ASGI middleware |
+| The body limit (4 MiB) can be smaller than the largest allowed REST batch if `SENTINEL_API_INGEST_MAX_RECORDS` is raised towards 10,000 | Raise `SENTINEL_REQUEST_MAX_BYTES` with it, or use CSV upload for large batches |
 | Uploaded files sit in Postgres (`import_files`) until the worker processes them | Acceptable at simulation scale; deleted after processing |
 | joblib/pickle artefacts can execute code when loaded | Only artefacts produced by `sentinel-ml`, registered with a verified hash, and re-verified at load time are ever loaded (Phase 7) |
 | The CSP allows inline `style` attributes (`'unsafe-inline'` for styles only) because the chart library sets them | Scripts remain `'self'` only |

@@ -145,9 +145,13 @@ def test_refresh_token_reuse_revokes_whole_family(
     assert client.post(REFRESH).status_code == 200  # legitimate rotation
     current = client.cookies.get(COOKIE)
 
+    # Clear the jar first so only the planted cookie is sent (set() adds alongside the
+    # server-set one, and which is sent first depends on the HTTP client).
+    client.cookies.clear()
     client.cookies.set(COOKIE, stolen, path="/api/v1/auth")  # attacker replays old token
     assert client.post(REFRESH).status_code == 401
 
+    client.cookies.clear()
     client.cookies.set(COOKIE, current, path="/api/v1/auth")  # legitimate user is logged out too
     assert client.post(REFRESH).status_code == 401
     assert "auth.refresh_reuse_detected" in _actions(db)

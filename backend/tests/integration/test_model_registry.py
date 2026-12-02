@@ -194,3 +194,26 @@ def test_only_one_model_can_be_active(db: Session, settings: Settings) -> None:
     b.status = "active"
     with pytest.raises(IntegrityError), db.begin_nested():
         db.flush()
+
+
+def _with_nan_pr_auc(block: Any) -> Any:
+    if isinstance(block, dict):
+        return {k: float("nan") if k == "pr_auc" else _with_nan_pr_auc(v) for k, v in block.items()}
+    return block
+
+
+def test_undefined_metrics_are_stored_as_null(db: Session, settings: Settings) -> None:
+    # A split with no positive cases has no PR-AUC; older manifests wrote it as a bare NaN.
+    metrics = {**METRICS, "holdout": _with_nan_pr_auc(METRICS["holdout"])}
+    folder = make_model(settings.models_dir, metrics=metrics)
+    assert "NaN" in (folder / "manifest.json").read_text(encoding="utf-8")
+    model, created = _register(db, settings, folder)
+    holdout = next(e for e in model.evaluations if e.split == "holdout")
+    assert created and holdout.metrics["pr_auc"] is None
+
+
+def test_malformed_manifest_json_is_refused(db: Session, settings: Settings) -> None:
+    folder = make_model(settings.models_dir)
+    (folder / "manifest.json").write_text("{not json", encoding="utf-8")
+    with pytest.raises(service.RegistrationError, match="not valid JSON"):
+        _register(db, settings, folder)

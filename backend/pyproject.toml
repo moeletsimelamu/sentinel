@@ -27,10 +27,10 @@ dependencies = [
 dev = [
     "pytest>=9.2,<10",
     "pytest-cov>=7,<8",
-    "httpx>=0.28,<0.29",
     "ruff>=0.17,<0.18",
     "mypy>=2.4,<3",
     "import-linter>=2.17,<3",
+    "httpx2>=2.17,<3",
 ]
 
 [project.scripts]

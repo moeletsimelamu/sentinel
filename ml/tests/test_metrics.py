@@ -116,3 +116,19 @@ def test_curves_shape() -> None:
 def test_shape_mismatch_raises() -> None:
     with pytest.raises(ValueError):
         metrics.confusion([0.1, 0.2], [1], 0.5)
+
+
+def test_manifest_json_is_strict_when_metrics_are_undefined() -> None:
+    import json
+    import math
+
+    import numpy as np
+
+    from sentinel_ml import jsonio
+
+    text = jsonio.dumps(
+        {"pr_auc": float("nan"), "lift": np.float64(np.inf), "n": np.int64(3), "ok": [0.5]}
+    )
+    assert "NaN" not in text and "Infinity" not in text
+    assert json.loads(text) == {"pr_auc": None, "lift": None, "n": 3, "ok": [0.5]}
+    assert not any(isinstance(v, float) and math.isnan(v) for v in json.loads(text).values())

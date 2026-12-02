@@ -22,14 +22,17 @@ flowchart LR
   DB[(PostgreSQL)]
   ART[[Model artefact store<br/>models/&lt;name&gt;/&lt;version&gt;/]]
 
-  UI -- HTTPS / JSON --> API
+  NGINX[nginx<br/>static console + /api proxy]
+
+  UI -- HTTPS / JSON --> NGINX
+  NGINX --> API
   API --> DB
   W --> DB
   W -- load active model --> ART
   GEN -- CSV --> UI
   GEN -- parquet --> TRAIN
   TRAIN -- joblib + manifest.json --> ART
-  TRAIN -- register evaluation --> API
+  ART -- "sentinel.cli register-models<br/>(hash + schema verified)" --> DB
 ```
 
 ### Why a monolith

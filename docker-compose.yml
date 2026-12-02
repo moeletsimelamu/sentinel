@@ -3,6 +3,12 @@ name: sentinel
 # Development stack. Ports are bound to 127.0.0.1 only.
 # Optional overrides go in ./.env (copy from .env.example); defaults work without it.
 
+# The API and worker connect as a least-privilege login (member of sentinel_app, migration
+# 0008). Only the one-shot migrate service uses the owner account.
+x-backend-env: &backend-env
+  SENTINEL_DATABASE_URL: postgresql+psycopg://${SENTINEL_RUNTIME_DB_USER:-sentinel_api}:${SENTINEL_RUNTIME_DB_PASSWORD:-sentinel-runtime-dev-only}@db:5432/sentinel
+  SENTINEL_MODELS_DIR: /app/models
+
 x-backend: &backend
   build:
     context: ./backend
@@ -10,9 +16,7 @@ x-backend: &backend
   env_file:
     - path: .env
       required: false
-  environment:
-    SENTINEL_DATABASE_URL: postgresql+psycopg://sentinel:${POSTGRES_PASSWORD:-sentinel}@db:5432/sentinel
-    SENTINEL_MODELS_DIR: /app/models
+  environment: *backend-env
   volumes:
     - ./models:/app/models:ro   # trained artefacts (git-ignored); read-only in containers
   restart: unless-stopped
@@ -38,7 +42,13 @@ services:
 
   migrate:
     <<: *backend
-    command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *backend-env
+      SENTINEL_DATABASE_URL: postgresql+psycopg://sentinel:${POSTGRES_PASSWORD:-sentinel}@db:5432/sentinel
+      SENTINEL_RUNTIME_DB_USER: ${SENTINEL_RUNTIME_DB_USER:-sentinel_api}
+      SENTINEL_RUNTIME_DB_PASSWORD: ${SENTINEL_RUNTIME_DB_PASSWORD:-sentinel-runtime-dev-only}
+    # Migrate as the owner, then create/update the runtime login the API and worker use.
+    command: ["sh", "-c", "alembic upgrade head && python -m sentinel.cli ensure-runtime-login"]
     restart: "no"
     depends_on:
       db:

@@ -19,7 +19,7 @@ Sentinel ingests synthetic financial transactions, scores them with configurable
 | 7 — Risk scoring & alerts | ✅ Complete |
 | 8 — Investigations | ✅ Complete |
 | 9 — Analyst console & monitoring | ✅ Complete |
-| 10 | Not started |
+| 10 — Hardening & documentation | ✅ Complete |
 
 ## Design documents
 
@@ -33,6 +33,8 @@ Sentinel ingests synthetic financial transactions, scores them with configurable
 - [Detection rule catalogue & implementation notes](docs/RISK_RULES.md)
 - [Implementation roadmap](docs/ROADMAP.md)
 - [Security](docs/SECURITY.md)
+- [Testing](docs/TESTING.md)
+- [Deployment](docs/DEPLOYMENT.md)
 
 ## Stack
 
@@ -40,7 +42,7 @@ FastAPI · SQLAlchemy 2 · Pydantic 2 · Alembic · PostgreSQL · pandas · NumP
 
 ## Quick start
 
-Requires Docker Desktop. Optional: copy `.env.example` to `.env` to override defaults.
+Requires Docker Desktop (and Node 22 / Python 3.12 only if you want to run the test suites or the ML pipeline on the host). Optional: copy `.env.example` to `.env` to override defaults.
 
 ```powershell
 docker compose up -d --build
@@ -53,6 +55,7 @@ docker compose exec -e SENTINEL_DEMO_PASSWORD=Sentinel-Demo-2026! api python -m 
 - Analyst console: http://localhost:8089 (sign in with a demo account)
 - API docs: http://localhost:8088/api/docs · readiness: http://localhost:8088/api/v1/health/ready
 - Postgres is exposed on `127.0.0.1:5438` (ports chosen to avoid the other portfolio stacks).
+- The one-shot `migrate` service applies migrations as the database owner and creates the least-privilege login the API and worker use (see [DEPLOYMENT.md](docs/DEPLOYMENT.md)).
 - Demo accounts: `admin@`, `analyst@`, `lead.analyst@`, `auditor@sentinel.local` (dev-only password from `.env.example`).
 
 ### Import transactions
@@ -165,8 +168,10 @@ cd frontend; npm run typecheck; npm test
 End-to-end smoke tests (one per role) run against the compose stack with demo users seeded:
 
 ```powershell
-cd frontend; $env:SENTINEL_DEMO_PASSWORD = "Sentinel-Demo-2026!"; npm run e2e
+cd frontend; $env:E2E_BASE_URL = "http://localhost:8089"; $env:SENTINEL_DEMO_PASSWORD = "Sentinel-Demo-2026!"; npm run e2e
 ```
+
+[docs/TESTING.md](docs/TESTING.md) describes every suite, what CI runs and the latest results.
 
 ### Backend tests
 

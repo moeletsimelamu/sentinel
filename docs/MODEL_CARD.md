@@ -63,7 +63,7 @@ Seed variance (5 seeds): test PR-AUC 0.563 ± 0.003, recall at budget 63.5% ± 0
 - **Confidence intervals are optimistic.** Bootstrap resampling is by transaction; fraud arrives in episodes, so a cluster bootstrap would give wider intervals.
 - **Calibration** was fitted on the first half of the validation period; displayed probabilities are only as reliable as that small sample (≈ 270 positives).
 - **Explanations.** Random forests have no exact additive explanation. Phase 7 shows path-based (Saabas-style) feature contributions, which are approximate; rule hits remain the primary human-readable reasons.
-- **Drift.** Behaviour, merchants and fraud change. Training-time feature bins are stored in the manifest for PSI monitoring (Phase 9); a change in input distribution is not by itself proof of degraded performance.
+- **Drift.** Behaviour, merchants and fraud change. Training-time feature bins are stored in the manifest for PSI monitoring, computed on demand by the worker and shown on the Models page. On the demo data (30-day window ending 4 Apr 2026, 32,678 assessments) the score PSI was 0.013 (stable) and 4 of 33 inputs moved; the largest, customer history length (PSI 3.5), grows with time by construction, so history-type features are expected to drift and are not a retraining signal on their own; a change in input distribution is not by itself proof of degraded performance.
 
 ## Ethical considerations
 

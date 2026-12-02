@@ -36,6 +36,7 @@ The same fields are used by CSV upload (`POST /api/v1/imports`) and REST ingesti
 | CSV file size | 64 MB | `SENTINEL_IMPORT_MAX_BYTES` |
 | CSV data rows | 250,000 | `SENTINEL_IMPORT_MAX_ROWS` |
 | REST records per request | 1,000 | `SENTINEL_API_INGEST_MAX_RECORDS` |
+| REST (JSON) request body | 4 MiB, rejected with 413 `payload_too_large` | `SENTINEL_REQUEST_MAX_BYTES` |
 | Ingestion requests | 30/minute per client | `SENTINEL_INGESTION_RATE_LIMIT` |
 
 ## 2. Validation outcomes

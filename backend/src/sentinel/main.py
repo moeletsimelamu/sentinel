@@ -11,7 +11,7 @@ from sentinel.api.router import api_router
 from sentinel.core.config import get_settings
 from sentinel.core.errors import register_exception_handlers
 from sentinel.core.logging import configure_logging
-from sentinel.core.middleware import RequestContextMiddleware
+from sentinel.core.middleware import BodySizeLimitMiddleware, RequestContextMiddleware
 from sentinel.core.rate_limit import limiter, rate_limit_exceeded_handler
 
 
@@ -43,6 +43,11 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
         expose_headers=["X-Request-ID"],
+    )
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=settings.request_max_bytes,
+        exempt_paths=frozenset({"/api/v1/imports"}),
     )
     # Added last → outermost: every response, including CORS preflights, gets a request id.
     app.add_middleware(RequestContextMiddleware)

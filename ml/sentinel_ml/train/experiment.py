@@ -12,7 +12,6 @@ Order matters and is fixed in code so it cannot drift:
 
 from __future__ import annotations
 
-import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -22,6 +21,7 @@ from typing import Any
 import numpy as np
 from sentinel.features import FEATURE_SCHEMA_HASH, MODEL_FEATURES
 
+from sentinel_ml import jsonio
 from sentinel_ml.evaluate import metrics
 from sentinel_ml.evaluate.report import render_report
 from sentinel_ml.train import candidates, rules_baseline
@@ -393,7 +393,7 @@ def run(
     report = _round(report)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     (report_path.parent / f"{report_path.name}.json").write_text(
-        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        jsonio.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     (report_path.parent / f"{report_path.name}.md").write_text(
         render_report(report), encoding="utf-8"
